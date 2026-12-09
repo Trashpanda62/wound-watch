@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wound Watch</title>
+<meta name="claude:search" content="Wound Watch is a phone-first prototype that tracks wound healing from photos. You photograph a wound, mark it with an ellipse, and the page sorts wound-bed pixels by color into red, pink, yellow, green and black tissue. It flags changes against your last saved check and draws a trend chart. It is a test prototype and does not diagnose.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Schibsted+Grotesk:wght@600;700&display=swap">
+<style>
+/* Layout: one column, max 560px, 16px gutters; summary card first, then photo, trend, timeline, tips. */
+:root {
+  --bg: #eef2f3;
+  --surface: #ffffff;
+  --ink: #17262b;
+  --muted: #55676d;
+  --line: #cfd9dc;
+  --accent: #0f6f7c;
+  --accent-ink: #ffffff;
+  --t-granulation: #c0302f;
+  --t-epithelial: #e48aa8;
+  --t-slough: #cf9a00;
+  --t-green: #3d9a3b;
+  --t-necrotic: #4a3b52;
+  --ok: #1f7a43;
+  --watch: #9a6500;
+  --act: #b3261e;
+  --font-display: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a1d;
+    --surface: #182428;
+    --ink: #e6eef0;
+    --muted: #9bb0b6;
+    --line: #2d3f45;
+    --accent: #4fc0cf;
+    --accent-ink: #082a30;
+    --t-granulation: #e5584f;
+    --t-epithelial: #f2a3bd;
+    --t-slough: #e8b72a;
+    --t-green: #62c15f;
+    --t-necrotic: #b9a5cf;
+    --ok: #5fcf8a;
+    --watch: #e8b72a;
+    --act: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a1d;
+  --surface: #182428;
+  --ink: #e6eef0;
+  --muted: #9bb0b6;
+  --line: #2d3f45;
+  --accent: #4fc0cf;
+  --accent-ink: #082a30;
+  --t-granulation: #e5584f;
+  --t-epithelial: #f2a3bd;
+  --t-slough: #e8b72a;
+  --t-green: #62c15f;
+  --t-necrotic: #b9a5cf;
+  --ok: #5fcf8a;
+  --watch: #e8b72a;
+  --act: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.45;
+  overflow-x: hidden;
+}
+.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px 48px; }
+h1, h2 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: 24px; }
+h2 { font-size: 18px; margin-bottom: 8px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 8px; }
+.disclaimer {
+  position: sticky; top: 0; z-index: 5; margin: 0 -16px 12px; padding: 8px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+button, .btn {
+  min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+}
+button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible, canvas:focus-visible, .filebtn:focus-within {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+.filebtn { position: relative; overflow: hidden; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row > * { flex: 1 1 140px; }
+.hint { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+.tag { display: inline-block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; margin: 12px 0 8px; }
+#photo { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+.bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--line); }
+.bar.mini { height: 10px; border-radius: 5px; }
+.bar span { display: block; height: 100%; }
+.legend { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sw { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--line); }
+.flags { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.flags li { display: flex; gap: 10px; align-items: flex-start; }
+.chip {
+  flex: none; min-width: 56px; text-align: center; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; padding: 3px 8px; border-radius: 999px; border: 1.5px solid currentColor;
+}
+.chip.ok { color: var(--ok); } .chip.watch { color: var(--watch); } .chip.act { color: var(--act); }
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+textarea, input[type="text"] {
+  width: 100%; min-height: 44px; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+label.lab { display: block; font-weight: 600; margin: 12px 0 4px; }
+#chart { width: 100%; height: 220px; display: block; }
+.chartkey { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 8px; }
+.chartkey i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.entry { display: grid; grid-template-columns: 80px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.entry:first-child { border-top: 0; }
+.entry img { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; background: var(--line); display: block; }
+.entry .date { font-weight: 600; }
+.entry .flags { margin: 8px 0; font-size: 14px; }
+.entry .note { font-size: 14px; color: var(--muted); margin: 4px 0 8px; overflow-wrap: anywhere; }
+.confirm { background: var(--bg); border: 1px solid var(--act); border-radius: 10px; padding: 10px; margin-top: 8px; }
+.confirm p { margin: 0 0 8px; font-weight: 600; }
+.claude-out { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 15px; }
+.claude-out p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.claude-out ul { margin: 4px 0 8px 20px; padding: 0; }
+.tips { margin: 0; padding-left: 20px; }
+.tips li { margin-bottom: 4px; }
+.themebtn { min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 14px; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Wound Watch</h1>
+    <button type="button" id="theme-btn" class="themebtn" aria-label="Switch light or dark theme">Theme</button>
+  </header>
+  <p class="disclaimer" id="disclaimer">Prototype for testing. It does not diagnose. Ask a clinician about any wound that worries you.</p>
+
+  <section class="card" id="summary" aria-live="polite">
+    <h2>Summary</h2>
+    <p class="tag" id="summary-tag"></p>
+    <ul class="flags" id="flags"></ul>
+    <div class="bar" id="mixbar" role="img" aria-label="Tissue mix"></div>
+    <ul class="legend" id="legend"></ul>
+    <p class="hint" id="other-share"></p>
+  </section>
+
+  <section class="card" id="capture">
+    <h2>Photo</h2>
+    <div class="row">
+      <label class="btn primary filebtn" for="file-camera">Take photo
+        <input type="file" id="file-camera" accept="image/*" capture="environment">
+      </label>
+      <label class="btn filebtn" for="file-gallery">Pick from gallery
+        <input type="file" id="file-gallery" accept="image/*">
+      </label>
+      <button type="button" id="example-btn">Load example</button>
+    </div>
+    <p class="tag" id="example-label" hidden style="margin-top:12px">Example image, not a real wound</p>
+    <div class="stage"><canvas id="photo" width="600" height="450" tabindex="0" aria-label="Wound photo. Drag the ellipse to move it. Drag the two round handles to resize it."></canvas></div>
+    <p class="hint">Drag inside the ellipse to move it. Drag a round handle to resize it. Only pixels inside are counted.</p>
+    <label class="toggle" for="overlay-toggle"><input type="checkbox" id="overlay-toggle"> Show tissue colors on photo</label>
+
+    <div id="claude-box" hidden>
+      <button type="button" id="claude-btn" style="width:100%;margin-top:8px">Get a second read from Claude</button>
+      <div class="claude-out" id="claude-out" hidden></div>
+    </div>
+
+    <label class="lab" for="note">Note (optional)</label>
+    <input type="text" id="note" maxlength="140" placeholder="Dressing changed, pain, anything useful">
+    <button type="button" id="save-btn" class="primary" style="width:100%;margin-top:12px">Save this check</button>
+    <p class="hint" id="save-msg"></p>
+  </section>
+
+  <section class="card" id="trend-card">
+    <h2>Trend</h2>
+    <canvas id="chart" aria-label="Line chart of tissue percentages across saved checks"></canvas>
+    <div class="chartkey" id="chartkey"></div>
+    <p class="hint" id="chart-empty"></p>
+  </section>
+
+  <section class="card" id="timeline-card">
+    <h2>Saved checks</h2>
+    <p class="hint" id="timeline-empty">No saved checks yet.</p>
+    <div id="timeline"></div>
+    <p class="hint" id="storage-note" hidden>Saving to this device is not available here. Checks stay only until you close the page.</p>
+  </section>
+
+  <section class="card" id="tips">
+    <h2>How to take a good photo</h2>
+    <ul class="tips">
+      <li>Hold the phone at the same distance each time.</li>
+      <li>Use the same light each time.</li>
+      <li>Turn the flash off. Glare hides color.</li>
+      <li>Center the wound.</li>
+      <li>Fill the ellipse with the wound.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Named constants (HSV: h 0-360, s 0-1, v 0-1) ---------- */
+  var NECROTIC_MAX_V = 0.22;
+  var GREEN_H_MIN = 70, GREEN_H_MAX = 170, GREEN_MIN_S = 0.25, GREEN_MIN_V = 0.22;
+  var SLOUGH_H_MIN = 38, SLOUGH_H_MAX = 68, SLOUGH_MIN_S = 0.35, SLOUGH_MIN_V = 0.45;
+  var RED_H_LOW = 14, RED_H_HIGH = 340;       // red hues: h <= LOW or h >= HIGH
+  var GRAN_MIN_S = 0.55, GRAN_MIN_V = 0.28;
+  var EPI_H_LOW = 12, EPI_H_HIGH = 330;       // pink hues
+  var EPI_MIN_S = 0.10, EPI_MAX_S = 0.50, EPI_MIN_V = 0.70;
+  var MAX_SIDE = 900, THUMB_SIDE = 160, MAX_ENTRIES = 30;
+  var STORE_KEY = "woundwatch.entries.v1";
+  var CLASSES = ["granulation", "epithelial", "slough", "green", "necrotic"];
+  var LABELS = { granulation: "Red (granulation)", epithelial: "Pink (epithelial)", slough: "Yellow (slough)", green: "Green", necrotic: "Black (necrotic)" };
+
+  /* ---------- Pure logic ---------- */
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d > 0) {
+      if (mx === r) h = ((g - b) / d) % 6;
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    return { h: h, s: mx === 0 ? 0 : d / mx, v: mx };
+  }
+  function classifyPixel(r, g, b) {
+    var c = rgbToHsv(r, g, b), h = c.h, s = c.s, v = c.v;
+    if (v < NECROTIC_MAX_V) return "necrotic";
+    if (h >= GREEN_H_MIN && h <= GREEN_H_MAX && s >= GREEN_MIN_S && v >= GREEN_MIN_V) return "green";
+    if (h >= SLOUGH_H_MIN && h < GREEN_H_MIN && h <= SLOUGH_H_MAX && s >= SLOUGH_MIN_S && v >= SLOUGH_MIN_V) return "slough";
+    var red = (h <= RED_H_LOW || h >= RED_H_HIGH);
+    if (red && s >= GRAN_MIN_S && v >= GRAN_MIN_V) return "granulation";
+    var pink = (h <= EPI_H_LOW || h >= EPI_H_HIGH);
+    if (pink && s >= EPI_MIN_S && s <= EPI_MAX_S && v >= EPI_MIN_V) return "epithelial";
+    return "other";
+  }
+  function inEllipse(x, y, e) {
+    var dx = (x - e.cx) / e.rx, dy = (y - e.cy) / e.ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  function analyzeImageData(imageData, ellipse) {
+    var w = imageData.width, h = imageData.height, d = imageData.data;
+    var counts = { granulation: 0, epithelial: 0, slough: 0, green: 0, necrotic: 0, other: 0 };
+    var x0 = Math.max(0, Math.floor(ellipse.cx - ellipse.rx)), x1 = Math.min(w - 1, Math.ceil(ellipse.cx + ellipse.rx));
+    var y0 = Math.max(0, Math.floor(ellipse.cy - ellipse.ry)), y1 = Math.min(h - 1, Math.ceil(ellipse.cy + ellipse.ry));
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        if (!inEllipse(x, y, ellipse)) continue;
+        var i = (y * w + x) * 4;
+        counts[classifyPixel(d[i], d[i + 1], d[i + 2])]++;
+      }
+    }
+    var classified = 0, k;
+    for (k = 0; k < CLASSES.length; k++) classified += counts[CLASSES[k]];
+    var percents = {};
+    for (k = 0; k < CLASSES.length; k++) percents[CLASSES[k]] = classified ? counts[CLASSES[k]] * 100 / classified : 0;
+    var total = classified + counts.other;
+    percents.otherShare = total ? counts.other * 100 / total : 0;
+    return { counts: counts, percents: percents, otherShare: percents.otherShare, classified: classified };
+  }
+  function computeFlags(current, previous) {
+    var f = [], p = current.percents || {};
+    if (!current.classified && current.classified !== undefined && !(p.granulation + p.epithelial + p.slough + p.green + p.necrotic)) {
+      f.push({ level: "watch", text: "No wound colors found inside the ellipse. Move or resize it." });
+      return f;
+    }
+    if (p.necrotic >= 5) f.push({ level: "act", text: "Black tissue present" });
+    if (p.green >= 2) f.push({ level: "act", text: "Green tissue seen, a possible sign of infection" });
+    if (p.slough >= 30) f.push({ level: "watch", text: "A lot of yellow tissue (slough)" });
+    if (previous && previous.percents) {
+      var q = previous.percents;
+      if ((p.slough - q.slough) >= 10 || (p.necrotic - q.necrotic) >= 10) f.push({ level: "watch", text: "Yellow or black tissue is up since last time: getting worse" });
+      if ((p.granulation - q.granulation) >= 10) f.push({ level: "ok", text: "More healthy red tissue than last time" });
+      if (typeof current.areaShare === "number" && typeof previous.areaShare === "number" && current.areaShare < previous.areaShare) f.push({ level: "ok", text: "The wound area is smaller than last time" });
+    }
+    if (!f.length) f.push({ level: "ok", text: "No warning signs from color alone" });
+    return f;
+  }
+  window.WW = { classifyPixel: classifyPixel, analyzeImageData: analyzeImageData, computeFlags: computeFlags };
+
+  /* ---------- State ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var photo = $("photo"), pctx = photo.getContext("2d");
+  var base = document.createElement("canvas"), bctx = base.getContext("2d", { willReadFrequently: true });
+  var overlayCanvas = document.createElement("canvas");
+  var ellipse = { cx: 300, cy: 225, rx: 180, ry: 135 };
+  var analysis = null, isExample = false, hasImage = false;
+  var entries = [], storageOk = true, sample = null;
+  var rafPending = false;
+
+  /* ---------- Storage (always guarded) ---------- */
+  function loadEntries() {
+    try {
+      var raw = window.localStorage.getItem(STORE_KEY);
+      if (raw) { var a = JSON.parse(raw); if (Array.isArray(a)) entries = a.slice(-MAX_ENTRIES); }
+    } catch (e) { storageOk = false; }
+  }
+  function saveEntries() {
+    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(entries)); }
+    catch (e) { storageOk = false; $("storage-note").hidden = false; }
+  }
+
+  /* ---------- Image setup ---------- */
+  function setImageFromSource(src, sw, sh) {
+    var scale = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+    var w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+    base.width = w; base.height = h; photo.width = w; photo.height = h;
+    bctx.drawImage(src, 0, 0, w, h);
+    resetEllipse();
+    hasImage = true;
+    update();
+  }
+  function resetEllipse() {
+    var w = base.width, h = base.height;
+    var k = Math.sqrt(0.6);
+    ellipse = { cx: w / 2, cy: h / 2, rx: w / 2 * k, ry: h / 2 * k };
+  }
+  function handleFile(file) {
+    if (!file) return;
+    isExample = false; $("example-label").hidden = true; $("save-msg").textContent = "";
+    function viaReader() {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var im = new Image();
+        im.onload = function () { setImageFromSource(im, im.naturalWidth, im.naturalHeight); updateSaveState(); };
+        im.onerror = function () { $("save-msg").textContent = "That file could not be read as an image."; };
+        im.src = fr.result;
+      };
+      fr.onerror = function () { $("save-msg").textContent = "That file could not be read."; };
+      fr.readAsDataURL(file);
+    }
+    if (window.createImageBitmap) {
+      createImageBitmap(file).then(function (bm) {
+        setImageFromSource(bm, bm.width, bm.height); updateSaveState();
+        if (bm.close) bm.close();
+      }).catch(viaReader);
+    } else viaReader();
+  }
+  function rnd(seed) { var s = seed; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+  function drawExample() {
+    var w = 600, h = 450, r = rnd(42);
+    base.width = w; base.height = h; photo.width = w; photo.height = h;
+    var c = bctx;
+    c.fillStyle = "rgb(224,171,142)"; c.fillRect(0, 0, w, h);
+    for (var i = 0; i < 400; i++) {
+      c.fillStyle = "rgba(" + (210 + r() * 25 | 0) + "," + (155 + r() * 30 | 0) + "," + (128 + r() * 25 | 0) + ",0.35)";
+      c.beginPath(); c.arc(r() * w, r() * h, 10 + r() * 30, 0, 6.283); c.fill();
+    }
+    function blob(cx, cy, rx, ry, fill, seed) {
+      var rr = rnd(seed), pts = 28, a;
+      c.beginPath();
+      for (a = 0; a <= pts; a++) {
+        var t = a / pts * 6.283, k = 0.86 + rr() * 0.28;
+        var x = cx + Math.cos(t) * rx * k, y = cy + Math.sin(t) * ry * k;
+        if (a === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath(); c.fillStyle = fill; c.fill();
+    }
+    blob(300, 225, 150, 112, "rgb(238,172,178)", 7);        // pink rim
+    blob(300, 225, 132, 96, "rgb(190,42,48)", 11);          // red bed
+    for (i = 0; i < 700; i++) {                              // granular texture
+      var a = r() * 6.283, d = Math.sqrt(r());
+      c.fillStyle = "rgba(" + (165 + r() * 50 | 0) + "," + (25 + r() * 35 | 0) + "," + (35 + r() * 30 | 0) + ",0.8)";
+      c.beginPath(); c.arc(300 + Math.cos(a) * 118 * d, 225 + Math.sin(a) * 84 * d, 2 + r() * 3, 0, 6.283); c.fill();
+    }
+    blob(350, 205, 46, 30, "rgb(226,200,92)", 19);          // slough
+    blob(250, 262, 17, 12, "rgb(26,18,18)", 23);            // necrotic
+    blob(262, 185, 8, 6, "rgb(106,160,58)", 29);            // green
+    isExample = true; hasImage = true;
+    $("example-label").hidden = false;
+    resetEllipse();
+    ellipse.rx = 170; ellipse.ry = 128;
+    update(); updateSaveState();
+  }
+
+  /* ---------- Analysis and drawing ---------- */
+  function overlayColors() {
+    var cs = getComputedStyle(document.documentElement), o = {};
+    CLASSES.forEach(function (k) { o[k] = hexToRgb(cs.getPropertyValue("--t-" + k).trim()); });
+    return o;
+  }
+  function hexToRgb(hx) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hx);
+    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [255, 0, 255];
+  }
+  function runAnalysis() {
+    if (!hasImage) return;
+    var id = bctx.getImageData(0, 0, base.width, base.height);
+    analysis = window.WW.analyzeImageData(id, ellipse);
+    analysis.areaShare = Math.PI * ellipse.rx * ellipse.ry / (base.width * base.height);
+    if ($("overlay-toggle").checked) {
+      var w = base.width, h = base.height, d = id.data, col = overlayColors();
+      overlayCanvas.width = w; overlayCanvas.height = h;
+      var octx = overlayCanvas.getContext("2d"), out = octx.createImageData(w, h), od = out.data;
+      var x0 = Math.max(0, Math.floor(ellipse.cx - ellipse.rx)), x1 = Math.min(w - 1, Math.ceil(ellipse.cx + ellipse.rx));
+      var y0 = Math.max(0, Math.floor(ellipse.cy - ellipse.ry)), y1 = Math.min(h - 1, Math.ceil(ellipse.cy + ellipse.ry));
+      for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+        if (!inEllipse(x, y, ellipse)) continue;
+        var i = (y * w + x) * 4, k = classifyPixel(d[i], d[i + 1], d[i + 2]);
+        if (k === "other") continue;
+        od[i] = col[k][0]; od[i + 1] = col[k][1]; od[i + 2] = col[k][2]; od[i + 3] = 150;
+      }
+      octx.putImageData(out, 0, 0);
+    }
+  }
+  function drawPhoto() {
+    var w = photo.width, h = photo.height;
+    pctx.clearRect(0, 0, w, h);
+    pctx.drawImage(base, 0, 0);
+    if ($("overlay-toggle").checked && analysis) pctx.drawImage(overlayCanvas, 0, 0);
+    var u = w / 400; // line scale
+    pctx.save();
+    pctx.beginPath(); pctx.rect(0, 0, w, h);
+    pctx.ellipse(ellipse.cx, ellipse.cy, ellipse.rx, ellipse.ry, 0, 0, 6.283, true);
+    pctx.fillStyle = "rgba(0,0,0,0.25)"; pctx.fill("evenodd");
+    pctx.restore();
+    pctx.lineWidth = 2.5 * u; pctx.strokeStyle = "#ffffff"; pctx.setLineDash([8 * u, 5 * u]);
+    pctx.beginPath(); pctx.ellipse(ellipse.cx, ellipse.cy, ellipse.rx, ellipse.ry, 0, 0, 6.283); pctx.stroke();
+    pctx.setLineDash([]);
+    [[ellipse.cx + ellipse.rx, ellipse.cy], [ellipse.cx, ellipse.cy + ellipse.ry]].forEach(function (p) {
+      pctx.beginPath(); pctx.arc(p[0], p[1], 9 * u, 0, 6.283);
+      pctx.fillStyle = "#0f6f7c"; pctx.fill(); pctx.lineWidth = 3 * u; pctx.strokeStyle = "#fff"; pctx.stroke();
+    });
+  }
+  function currentRecord() { return analysis ? { percents: analysis.percents, areaShare: analysis.areaShare, classified: analysis.classified } : null; }
+  function previousEntry() { return entries.length ? entries[entries.length - 1] : null; }
+  function makeBar(el, p) {
+    el.textContent = "";
+    CLASSES.forEach(function (k) {
+      var s = document.createElement("span");
+      s.style.width = (p ? p[k] : 0) + "%"; s.style.background = "var(--t-" + k + ")";
+      el.appendChild(s);
+    });
+  }
+  function currentFlags() { var rec = currentRecord(); return rec ? window.WW.computeFlags(rec, previousEntry()) : []; }
+  function renderFlagList(ul, flags) {
+    ul.textContent = "";
+    flags.forEach(function (f) {
+      var li = document.createElement("li"), chip = document.createElement("span"), t = document.createElement("span");
+      chip.className = "chip " + f.level; chip.textContent = f.level; t.textContent = f.text;
+      li.appendChild(chip); li.appendChild(t); ul.appendChild(li);
+    });
+  }
+  function renderSummary() {
+    $("summary-tag").textContent = isExample ? "Example image, not a real wound" : (hasImage ? "Current photo" : "Add a photo to begin");
+    if (!analysis) return;
+    renderFlagList($("flags"), currentFlags());
+    makeBar($("mixbar"), analysis.percents);
+    var lg = $("legend"); lg.textContent = "";
+    CLASSES.forEach(function (k) {
+      var li = document.createElement("li"), sw = document.createElement("span"), n = document.createElement("span"), b = document.createElement("b");
+      sw.className = "sw"; sw.style.background = "var(--t-" + k + ")";
+      n.textContent = LABELS[k]; b.textContent = analysis.percents[k].toFixed(0) + "%";
+      li.appendChild(sw); li.appendChild(n); li.appendChild(b); lg.appendChild(li);
+    });
+    $("other-share").textContent = "Skin, glare and other pixels inside the ellipse: " + analysis.otherShare.toFixed(0) + "% (not counted above).";
+  }
+  function update() { runAnalysis(); drawPhoto(); renderSummary(); }
+  function scheduleUpdate() { if (rafPending) return; rafPending = true; requestAnimationFrame(function () { rafPending = false; update(); }); }
+  function updateSaveState() {
+    $("save-btn").disabled = isExample || !hasImage;
+    $("save-msg").textContent = isExample ? "The example image cannot be saved. Take or pick a real photo." : "";
+  }
+
+  /* ---------- Ellipse dragging ---------- */
+  var drag = null;
+  function toImg(ev) {
+    var r = photo.getBoundingClientRect();
+    return { x: (ev.clientX - r.left) * photo.width / r.width, y: (ev.clientY - r.top) * photo.height / r.height, k: photo.width / r.width };
+  }
+  photo.addEventListener("pointerdown", function (ev) {
+    if (!hasImage) return;
+    var p = toImg(ev), hit = 24 * p.k, mode = null;
+    if (Math.hypot(p.x - (ellipse.cx + ellipse.rx), p.y - ellipse.cy) <= hit) mode = "rx";
+    else if (Math.hypot(p.x - ellipse.cx, p.y - (ellipse.cy + ellipse.ry)) <= hit) mode = "ry";
+    else if (inEllipse(p.x, p.y, ellipse)) mode = "move";
+    if (!mode) return;
+    drag = { mode: mode, dx: p.x - ellipse.cx, dy: p.y - ellipse.cy };
+    try { photo.setPointerCapture(ev.pointerId); } catch (e) {}
+    ev.preventDefault();
+  });
+  photo.addEventListener("pointermove", function (ev) {
+    if (!drag) return;
+    var p = toImg(ev), w = photo.width, h = photo.height, minR = 20;
+    if (drag.mode === "move") { ellipse.cx = Math.min(w, Math.max(0, p.x - drag.dx)); ellipse.cy = Math.min(h, Math.max(0, p.y - drag.dy)); }
+    else if (drag.mode === "rx") ellipse.rx = Math.min(w, Math.max(minR, p.x - ellipse.cx));
+    else ellipse.ry = Math.min(h, Math.max(minR, p.y - ellipse.cy));
+    scheduleUpdate(); ev.preventDefault();
+  });
+  function endDrag(ev) { if (drag) { drag = null; try { photo.releasePointerCapture(ev.pointerId); } catch (e) {} update(); } }
+  photo.addEventListener("pointerup", endDrag);
+  photo.addEventListener("pointercancel", endDrag);
+  photo.addEventListener("keydown", function (ev) {
+    var st = 8, ok = true;
+    if (ev.key === "ArrowLeft") ellipse.cx -= st; else if (ev.key === "ArrowRight") ellipse.cx += st;
+    else if (ev.key === "ArrowUp") ellipse.cy -= st; else if (ev.key === "ArrowDown") ellipse.cy += st;
+    else if (ev.key === "+" || ev.key === "=") { ellipse.rx += st; ellipse.ry += st; }
+    else if (ev.key === "-") { ellipse.rx = Math.max(20, ellipse.rx - st); ellipse.ry = Math.max(20, ellipse.ry - st); }
+    else ok = false;
+    if (ok) { ev.preventDefault(); scheduleUpdate(); }
+  });
+
+  /* ---------- Claude second read ---------- */
+  var PROMPT = "You are looking at a photo of a wound. Describe only what is visible. Do not diagnose. Use plain words. " +
+    "Reply with strict JSON only, no other text, in this shape: " +
+    '{"image_quality":"good"|"fair"|"poor","granulation_pct":number,"slough_pct":number,"necrotic_pct":number,"epithelial_pct":number,"edge":string,"periwound":string,"concerns":string[],"summary":string}. ' +
+    "The percentages are your estimate of the wound bed tissue mix. edge is the wound edge. periwound is the skin around the wound.";
+  function showClaudeMsg(text) { var o = $("claude-out"); o.hidden = false; o.textContent = text; }
+  $("claude-btn").addEventListener("click", async function () {
+    if (!sample || !hasImage) return;
+    var btn = $("claude-btn"); btn.disabled = true; showClaudeMsg("Asking Claude...");
+    try {
+      var blob = await new Promise(function (res, rej) { base.toBlob(function (b) { b ? res(b) : rej(new Error("blob")); }, "image/jpeg", 0.85); });
+      var r = await sample.json(PROMPT, { images: [blob], modelTier: "default" });
+      renderClaude(r);
+    } catch (err) {
+      if (err && err.code === "not_granted") $("claude-box").hidden = true;
+      else showClaudeMsg("Claude is not available right now.");
+    }
+    btn.disabled = false;
+  });
+  function renderClaude(r) {
+    var o = $("claude-out"); o.textContent = ""; o.hidden = false;
+    if (!r || typeof r !== "object") { o.textContent = "Claude is not available right now."; return; }
+    function line(label, val) {
+      var p = document.createElement("p"), b = document.createElement("b");
+      b.textContent = label + ": "; p.appendChild(b); p.appendChild(document.createTextNode(String(val == null ? "not given" : val))); o.appendChild(p);
+    }
+    function pct(v) { return typeof v === "number" ? Math.round(v) + "%" : "not given"; }
+    line("Photo quality", r.image_quality);
+    line("Red tissue", pct(r.granulation_pct)); line("Yellow tissue", pct(r.slough_pct));
+    line("Black tissue", pct(r.necrotic_pct)); line("Pink tissue", pct(r.epithelial_pct));
+    line("Wound edge", r.edge); line("Skin around it", r.periwound);
+    var p = document.createElement("p"), b = document.createElement("b"); b.textContent = "Concerns: "; p.appendChild(b); o.appendChild(p);
+    var ul = document.createElement("ul");
+    var cs = Array.isArray(r.concerns) ? r.concerns : [];
+    if (!cs.length) cs = ["None listed"];
+    cs.forEach(function (c) { var li = document.createElement("li"); li.textContent = String(c); ul.appendChild(li); });
+    o.appendChild(ul);
+    line("Summary", r.summary);
+    var note = document.createElement("p"); note.className = "hint"; note.textContent = "This is a description, not a diagnosis."; o.appendChild(note);
+  }
+  (async function initClaude() {
+    try {
+      if (window.claude && window.claude.use) {
+        var s = await window.claude.use("sample");
+        if (s) { sample = s; $("claude-box").hidden = false; }
+      }
+    } catch (e) { /* stay hidden */ }
+  })();
+
+  /* ---------- Save and timeline ---------- */
+  function makeThumb() {
+    var s = Math.min(1, THUMB_SIDE / Math.max(base.width, base.height));
+    var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(base.width * s)); c.height = Math.max(1, Math.round(base.height * s));
+    c.getContext("2d").drawImage(base, 0, 0, c.width, c.height);
+    try { return c.toDataURL("image/jpeg", 0.6); } catch (e) { return ""; }
+  }
+  $("save-btn").addEventListener("click", function () {
+    if (isExample || !hasImage || !analysis) return;
+    var rec = currentRecord(), flags = currentFlags();
+    entries.push({
+      id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
+      time: new Date().toISOString(),
+      percents: rec.percents, areaShare: rec.areaShare, flags: flags,
+      note: $("note").value.slice(0, 140), thumb: makeThumb()
+    });
+    while (entries.length > MAX_ENTRIES) entries.shift();
+    saveEntries();
+    $("note").value = "";
+    $("save-msg").textContent = "Saved.";
+    renderAll();
+  });
+  function fmtDate(iso) {
+    try { return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+    catch (e) { return iso; }
+  }
+  function renderTimeline() {
+    var host = $("timeline"); host.textContent = "";
+    $("timeline-empty").hidden = entries.length > 0;
+    entries.slice().reverse().forEach(function (en) {
+      var row = document.createElement("div"); row.className = "entry";
+      var img = document.createElement("img"); img.alt = "Saved wound photo thumbnail"; if (en.thumb) img.src = en.thumb;
+      var body = document.createElement("div");
+      var d = document.createElement("div"); d.className = "date"; d.textContent = fmtDate(en.time);
+      var bar = document.createElement("div"); bar.className = "bar mini"; makeBar(bar, en.percents);
+      var fl = document.createElement("ul"); fl.className = "flags"; renderFlagList(fl, en.flags || []);
+      body.appendChild(d); body.appendChild(bar); body.appendChild(fl);
+      if (en.note) { var n = document.createElement("p"); n.className = "note"; n.textContent = en.note; body.appendChild(n); }
+      var del = document.createElement("button"); del.type = "button"; del.id = "del-" + en.id; del.textContent = "Delete";
+      var slot = document.createElement("div");
+      del.addEventListener("click", function () {
+        del.hidden = true; slot.textContent = "";
+        var box = document.createElement("div"); box.className = "confirm"; box.setAttribute("role", "alertdialog");
+        var q = document.createElement("p"); q.textContent = "Delete this check? You cannot undo it.";
+        var r = document.createElement("div"); r.className = "row";
+        var yes = document.createElement("button"); yes.type = "button"; yes.id = "delyes-" + en.id; yes.textContent = "Delete check";
+        var no = document.createElement("button"); no.type = "button"; no.id = "delno-" + en.id; no.textContent = "Keep it";
+        yes.addEventListener("click", function () { entries = entries.filter(function (x) { return x.id !== en.id; }); saveEntries(); renderAll(); });
+        no.addEventListener("click", function () { slot.textContent = ""; del.hidden = false; del.focus(); });
+        r.appendChild(yes); r.appendChild(no); box.appendChild(q); box.appendChild(r); slot.appendChild(box); no.focus();
+      });
+      body.appendChild(del); body.appendChild(slot);
+      row.appendChild(img); row.appendChild(body); host.appendChild(row);
+    });
+  }
+
+  /* ---------- Trend chart ---------- */
+  var TREND = ["granulation", "slough", "necrotic", "green"];
+  function renderChart() {
+    var cv = $("chart"), cs = getComputedStyle(document.documentElement);
+    var key = $("chartkey"); key.textContent = "";
+    TREND.forEach(function (k) {
+      var s = document.createElement("span"), i = document.createElement("i");
+      i.style.background = "var(--t-" + k + ")"; s.appendChild(i); s.appendChild(document.createTextNode(LABELS[k])); key.appendChild(s);
+    });
+    var dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 300, H = 220;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    var c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    var ink = cs.getPropertyValue("--muted").trim(), line = cs.getPropertyValue("--line").trim();
+    var L = 40, R = 14, T = 12, B = 30, pw = W - L - R, ph = H - T - B;
+    c.font = "12px " + cs.getPropertyValue("--font-body"); c.fillStyle = ink; c.strokeStyle = line; c.lineWidth = 1;
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      var y = T + ph - v / 100 * ph;
+      c.globalAlpha = 0.6; c.beginPath(); c.moveTo(L, y); c.lineTo(L + pw, y); c.stroke(); c.globalAlpha = 1;
+      c.textAlign = "right"; c.textBaseline = "middle"; c.fillText(v + "%", L - 6, y);
+    });
+    c.textAlign = "center"; c.textBaseline = "top";
+    var n = entries.length;
+    $("chart-empty").textContent = n ? (n === 1 ? "Save more checks to see a trend." : "") : "Saved checks will appear here.";
+    c.fillText("Check date", L + pw / 2, H - 14);
+    if (!n) return;
+    function X(i) { return n === 1 ? L + pw / 2 : L + pw * i / (n - 1); }
+    function tick(i, align) { c.textAlign = align; c.fillText(new Date(entries[i].time).toLocaleDateString(undefined, { month: "short", day: "numeric" }), X(i), T + ph + 5); }
+    tick(0, n === 1 ? "center" : "left"); if (n > 1) tick(n - 1, "right");
+    TREND.forEach(function (k) {
+      var col = cs.getPropertyValue("--t-" + k).trim();
+      c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2; c.beginPath();
+      entries.forEach(function (e, i) { var y = T + ph - (e.percents[k] || 0) / 100 * ph; if (i) c.lineTo(X(i), y); else c.moveTo(X(i), y); });
+      c.stroke();
+      var last = entries[n - 1], ly = T + ph - (last.percents[k] || 0) / 100 * ph;
+      c.beginPath(); c.arc(X(n - 1), ly, 4, 0, 6.283); c.fill();
+    });
+  }
+
+  function renderAll() { renderTimeline(); renderChart(); renderSummary(); }
+
+  /* ---------- Theme ---------- */
+  var themeMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  $("theme-btn").addEventListener("click", function () {
+    var root = document.documentElement, cur = root.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : !!(themeMq && themeMq.matches);
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+    afterTheme();
+  });
+  function afterTheme() { renderChart(); if (hasImage) update(); }
+  if (themeMq && themeMq.addEventListener) themeMq.addEventListener("change", afterTheme);
+  window.addEventListener("resize", renderChart);
+
+  /* ---------- Wire up ---------- */
+  $("file-camera").addEventListener("change", function (e) { handleFile(e.target.files && e.target.files[0]); e.target.value = ""; });
+  $("file-gallery").addEventListener("change", function (e) { handleFile(e.target.files && e.target.files[0]); e.target.value = ""; });
+  $("example-btn").addEventListener("click", drawExample);
+  $("overlay-toggle").addEventListener("change", update);
+
+  loadEntries();
+  if (!storageOk) $("storage-note").hidden = false;
+  drawExample();
+  renderAll();
+  updateSaveState();
+})();
+</script>
+</body>
+</html>
